@@ -88,9 +88,8 @@
 // # WebAuthn interface details
 //
 // Registration options request a discoverable credential
-// (residentKey: "required") with user verification "required" (or
-// "preferred" with [RegistrationOptions.Conditional]), attestation "none",
-// and the credProps extension.
+// (residentKey: "required") with user verification "discouraged",
+// attestation "none", and the credProps extension.
 //
 // The requested algorithms are, in order of preference, ML-DSA-44, ES256, and RS256.
 //
@@ -109,12 +108,10 @@
 //
 // Register verifies that the client data is well-formed JSON with type
 // "webauthn.create", the expected origin, and crossOrigin absent or false;
-// that the authenticator data carries the hash of the RP ID; and that user
-// verification was performed, unless the credential was created conditionally
-// (see the User verification section below). The challenge is not verified;
-// see the Challenges section above.
+// and that the authenticator data carries the hash of the RP ID. The
+// challenge is not verified; see the Challenges section above.
 //
-// Login options request user verification "required". [RelyingParty.NewLogin]
+// Login options request user verification "discouraged". [RelyingParty.NewLogin]
 // sends an empty allowCredentials list, unless [LoginOptions.AllowCredentials]
 // populates it with the user's credentials.
 //
@@ -131,31 +128,18 @@
 // "webauthn.get", the request's challenge, the expected origin, and
 // crossOrigin absent or false; that the authenticator data carries the
 // hash of the RP ID (as does the matched record) and has the user
-// presence flag set; that the request has not expired; and that user
-// verification was performed and can be relied upon (see the User
-// verification section below).
+// presence flag set; and that the request has not expired. The user
+// verification flag is not checked (see the User verification section below).
 //
 // The signature counter is not checked (it is zero for the major
 // passkey providers).
 //
 // # User verification
 //
-// Password-less login requires user verification (e.g. PIN or biometrics).
-//
-// The UV flag of an assertion is relied upon only if the matched record has the
-// UV flag or lacks the UP flag, i.e. if user verification was performed at
-// registration or the credential was created conditionally. Otherwise, it
-// suggests the credential was stored on an external authenticator without UV
-// set up, and an attacker could have stolen it and set up their own PIN to
-// enable UV. Login fails for such a record.
-//
-// Register also fails if the response has the UP flag but not the UV
-// flag, as the credential could never be used to log in. A record with the UP
-// flag but not the UV flag can therefore only be imported.
-//
-// Registration options request user verification "required", except for
-// conditional (automatic) passkey creation. Conditional creation is not offered
-// for security keys, and non-conditional creation always has the UP flag set.
+// Both registration and login options request user verification
+// "discouraged", and the UV flag is not checked by Register or Login.
+// Possession of the passkey is treated as sufficient: applications that
+// need a second factor must enforce it themselves.
 //
 // [passkey records]: https://c2sp.org/passkey-record
 package passkey

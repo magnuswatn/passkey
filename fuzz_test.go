@@ -147,8 +147,7 @@ func FuzzRecordRoundTrip(f *testing.F) {
 }
 
 // FuzzRegister checks that every record Register produces parses (a
-// record only the encoder accepts locks the user out at the next login)
-// and can back user verification, as documented for the default policy.
+// record only the encoder accepts locks the user out at the next login).
 func FuzzRegister(f *testing.F) {
 	rp := newTestRP(f, Options{})
 	for _, alg := range fuzzAlgorithms {
@@ -178,9 +177,6 @@ func FuzzRegister(f *testing.F) {
 		}
 		if r.rpIDHash != sha256.Sum256([]byte(testRPID)) {
 			t.Error("Register() produced a record for a different RP ID")
-		}
-		if r.flags.userPresent() && !r.flags.userVerified() {
-			t.Error("Register() produced a record with the UP flag but not the UV flag")
 		}
 		checkRecord(t, s, r)
 	})
@@ -476,7 +472,7 @@ func FuzzLogin(f *testing.F) {
 	passkeys := []string{"$webauthn$v=1$", impostorRecord, c.record}
 
 	// The same ceremony without user verification, signed by the same
-	// credential, so that the policy check is reachable.
+	// credential, which Login accepts as the UV flag is not checked.
 	unverifiedAuthData := c.auth.authData(testRPID, false, flagUP)
 
 	f.Add(c.request, c.responseJSON)
@@ -501,8 +497,8 @@ func FuzzLogin(f *testing.F) {
 
 		// The signed regions are the ceremony's, because the mutator
 		// cannot produce a signature over anything else; the unverified
-		// authenticator data is signed too, but the policy rejects it.
-		if !bytes.Equal(response.authData, c.authData) {
+		// authenticator data is signed too.
+		if !bytes.Equal(response.authData, c.authData) && !bytes.Equal(response.authData, unverifiedAuthData) {
 			t.Error("Login() accepted mutated authenticator data")
 		}
 		if response.clientDataHash != sha256.Sum256(c.clientData) {

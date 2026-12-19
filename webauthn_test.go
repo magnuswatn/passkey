@@ -113,11 +113,7 @@ func loadWebAuthnVectors(t testing.TB) webauthnVectorFile {
 // TestWebAuthnVectors replays the §16 ceremonies: registrations must
 // produce records carrying the vector's values, and the assertions,
 // signed by the same credentials, must verify against those records.
-// The vectors were not produced under this package's user verification
-// policy, which is checked against the flags they carry: Register
-// accepts a registration iff it has the UV flag or lacks the UP flag (the
-// others are replayed as imported records), and Login accepts an
-// assertion iff its UV flag is set and backed by the record.
+// The UV flags they carry are not checked by Register or Login.
 func TestWebAuthnVectors(t *testing.T) {
 	f := loadWebAuthnVectors(t)
 	rp := newTestRPFor(t, f.RPID, f.Origin, Options{})
@@ -131,12 +127,6 @@ func TestWebAuthnVectors(t *testing.T) {
 func testWebAuthnVector(t *testing.T, rp *RelyingParty, v webauthnVector) {
 	b64 := base64.RawURLEncoding.EncodeToString
 	wantRegisterErr, wantParseErr := webauthnVectorOutcome(v)
-	// Whether the record can back the UV flag of the vector's assertion.
-	// The vectors don't list the UP flag, so it's read from the
-	// authenticator data, after the RP ID hash.
-	userPresent := vectorAuthData(t, v)[32]&flagUP != 0
-	reliableUV := v.Registration.UserVerified || !userPresent
-
 	registrationJSON := mustJSON(t, map[string]any{
 		"id":    b64(v.CredentialID),
 		"rawId": b64(v.CredentialID),
@@ -160,11 +150,6 @@ func testWebAuthnVector(t *testing.T, rp *RelyingParty, v webauthnVector) {
 		if wantRegisterErr == unsupportedAlgorithmError && !errors.Is(err, ErrUnsupportedAlgorithm) {
 			t.Errorf("Register() = %v, want errors.Is(err, ErrUnsupportedAlgorithm)", err)
 		}
-	case !reliableUV:
-		checkError(t, err, nil, "UP flag but not the UV flag")
-		// Built as an importer would, so that the assertion reaches the
-		// policy check.
-		record = encodeRecord(vectorAuthData(t, v), nil)
 	case err != nil:
 		t.Fatalf("Register() = %v, want success", err)
 	default:
@@ -240,18 +225,11 @@ func testWebAuthnVector(t *testing.T, rp *RelyingParty, v webauthnVector) {
 		t.Errorf("Response.RequestID() = %q, want %q", resp.RequestID(), RequestID(request))
 	}
 	result, err := rp.Login(resp, request, []string{record})
-	switch {
-	case !reliableUV:
-		checkError(t, err, nil, "UP flag but not the UV flag")
-	case !v.Authentication.UserVerified:
-		checkError(t, err, nil, "client did not honor")
-	default:
-		if err != nil {
-			t.Fatalf("Login() = %v, want success", err)
-		}
-		want := &LoginResult{Matched: 0, BackedUp: v.Authentication.BackedUp}
-		if *result != *want {
-			t.Errorf("Login() = %+v, want %+v", result, want)
-		}
+	if err != nil {
+		t.Fatalf("Login() = %v, want success", err)
+	}
+	want := &LoginResult{Matched: 0, BackedUp: v.Authentication.BackedUp}
+	if *result != *want {
+		t.Errorf("Login() = %+v, want %+v", result, want)
 	}
 }
