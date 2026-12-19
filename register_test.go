@@ -159,7 +159,7 @@ func TestRegister(t *testing.T) {
 			resp: func(t *testing.T, a *authenticator) []byte {
 				return regJSON(t, a, flagUP)
 			},
-			errHas: "UP flag but not the UV flag",
+			ok: true,
 		},
 		{
 			name: "authenticator data encoding",
@@ -542,36 +542,28 @@ func TestRegister(t *testing.T) {
 	}
 }
 
-// TestRegisterUserVerification checks the registration-time user
-// verification policy: Register requires the UV flag, unless the UP flag
-// is also missing (a conditional creation), so that the record can back
-// the UV flag of future assertions and the credential is able to log in.
-// The BE flag makes no difference.
+// TestRegisterUserVerification checks that Register accepts any
+// combination of the UP, UV, and BE flags, and records them.
 func TestRegisterUserVerification(t *testing.T) {
 	rp := newTestRP(t, Options{})
 	tests := []struct {
 		name  string
 		flags byte
-		ok    bool
 	}{
-		{"UP", flagUP, false},
-		{"UP and UV", flagUP | flagUV, true},
-		{"UP and BE", flagUP | flagBE, false},
-		{"UP, BE, and BS", flagUP | flagBE | flagBS, false},
-		{"UP, UV, and BE", flagUP | flagUV | flagBE | flagBS, true},
+		{"UP", flagUP},
+		{"UP and UV", flagUP | flagUV},
+		{"UP and BE", flagUP | flagBE},
+		{"UP, BE, and BS", flagUP | flagBE | flagBS},
+		{"UP, UV, and BE", flagUP | flagUV | flagBE | flagBS},
 		// Conditional creation, without a prompt.
-		{"none", 0, true},
-		{"UV", flagUV, true},
-		{"BE and BS", flagBE | flagBS, true},
+		{"none", 0},
+		{"UV", flagUV},
+		{"BE and BS", flagBE | flagBS},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			a := newAuthenticator(t, algES256)
 			record, err := rp.Register(regJSON(t, a, tt.flags))
-			if !tt.ok {
-				checkError(t, err, nil, "UP flag but not the UV flag")
-				return
-			}
 			if err != nil {
 				t.Fatalf("Register() = %v, want success", err)
 			}
@@ -655,9 +647,7 @@ func TestRegisterTransports(t *testing.T) {
 // from excludeCredentials rather than failing the ceremony, the
 // challenge is 32 random bytes fresh for every registration (unverified,
 // but some clients enforce a minimum length), and user verification is
-// requested as "required", or as "preferred" for conditional creation,
-// which clients refuse if it is required but can't be performed without
-// a prompt (Register enforces the policy on the response).
+// requested as "discouraged", for conditional creation too.
 func TestNewRegistration(t *testing.T) {
 	rp := newTestRP(t, Options{})
 	valid := User{ID: "user-id", Name: "user@example.com"}
@@ -670,8 +660,8 @@ func TestNewRegistration(t *testing.T) {
 	if err := json.Unmarshal(creationJSON, &o); err != nil {
 		t.Fatal(err)
 	}
-	if got := o.AuthenticatorSelection.UserVerification; got != "required" {
-		t.Errorf("userVerification = %q, want %q", got, "required")
+	if got := o.AuthenticatorSelection.UserVerification; got != "discouraged" {
+		t.Errorf("userVerification = %q, want %q", got, "discouraged")
 	}
 	if o.AuthenticatorSelection.ResidentKey != "required" || !o.AuthenticatorSelection.RequireResidentKey {
 		t.Errorf("authenticatorSelection = %+v, want a required resident key", o.AuthenticatorSelection)
@@ -685,8 +675,8 @@ func TestNewRegistration(t *testing.T) {
 	if err := json.Unmarshal(creationJSON, &conditional); err != nil {
 		t.Fatal(err)
 	}
-	if got := conditional.AuthenticatorSelection.UserVerification; got != "preferred" {
-		t.Errorf("conditional userVerification = %q, want %q", got, "preferred")
+	if got := conditional.AuthenticatorSelection.UserVerification; got != "discouraged" {
+		t.Errorf("conditional userVerification = %q, want %q", got, "discouraged")
 	}
 	if conditional.AuthenticatorSelection.ResidentKey != "required" || !conditional.AuthenticatorSelection.RequireResidentKey {
 		t.Errorf("conditional authenticatorSelection = %+v, want a required resident key", conditional.AuthenticatorSelection)

@@ -352,14 +352,12 @@ func TestLogin(t *testing.T) {
 			ok: true,
 		},
 		{
-			// The request asked for it, so a conforming client would
-			// not have returned this assertion: not the user's problem,
-			// hence no sentinel.
+			// User verification is discouraged and not checked.
 			name: "user verification not performed",
 			setup: func(t *testing.T, env *loginEnv) (*RelyingParty, []byte, []byte) {
 				return env.rp, mustJSON(t, env.response(t, flagUP)), env.request
 			},
-			errHas: "client did not honor",
+			ok: true,
 		},
 
 		// A sentinel must be unreachable when an earlier check fails.
@@ -393,21 +391,6 @@ func TestLogin(t *testing.T) {
 				return env.rp, impostorResponse(t, env), expired(env)
 			},
 			errHas: "signature verification failed",
-		},
-		{
-			name: "expiry masks user verification",
-			setup: func(t *testing.T, env *loginEnv) (*RelyingParty, []byte, []byte) {
-				return env.rp, mustJSON(t, env.response(t, flagUP)), expired(env)
-			},
-			errIs: ErrRequestExpired,
-		},
-		{
-			name: "unknown credential masks user verification",
-			setup: func(t *testing.T, env *loginEnv) (*RelyingParty, []byte, []byte) {
-				m := withRawID(env.response(t, flagUP), unknownID)
-				return env.rp, mustJSON(t, m), env.request
-			},
-			errIs: ErrUnknownCredential,
 		},
 	}
 	for _, tt := range tests {
@@ -455,21 +438,15 @@ func TestLoginNilResponse(t *testing.T) {
 	checkError(t, err, nil, "response is nil")
 }
 
-// TestLoginUserVerification checks the user verification policy: Login
-// requires the assertion's UV flag, backed by a record registered with
-// the UV flag (so that user verification was set up by whoever
-// registered the passkey, not by whoever later got hold of the
-// authenticator) or without the UP flag (a conditional creation). The BE
-// flag makes no difference, and the record is checked before the
-// assertion. LoginResult.BackedUp is the assertion's BS flag.
+// TestLoginUserVerification checks that Login ignores the UV flag, of
+// both the record and the assertion. The BE flag makes no difference,
+// and LoginResult.BackedUp is the assertion's BS flag.
 func TestLoginUserVerification(t *testing.T) {
 	rp := newTestRP(t, Options{})
 	user := User{ID: "wxJph3ZClFxTP2xF9r2W0A", Name: "user@example.com"}
 	auth := newAuthenticator(t, algES256)
 
-	// The records differ only in their flags. Those with UP but not UV
-	// can't come out of Register, but can be imported, so all of them are
-	// encoded directly.
+	// The records differ only in their flags, so they are encoded directly.
 	record := func(flags byte) string {
 		return encodeRecord(auth.authData(testRPID, true, flags), nil)
 	}
@@ -492,26 +469,21 @@ func TestLoginUserVerification(t *testing.T) {
 			record: recUV, assertion: flagUP | flagUV,
 		},
 		{
-			// The client did not honor userVerification: "required".
 			name:   "UV record, no UV",
 			record: recUV, assertion: flagUP,
-			errHas: "no user verification flag",
 		},
 		{
-			// A PIN configured after registration, possibly by a thief.
 			name:   "unverified record, UV assertion",
 			record: recNone, assertion: flagUP | flagUV,
-			errHas: "can't be relied upon",
 		},
 		{
 			name:   "unverified record, no UV",
 			record: recNone, assertion: flagUP,
-			errHas: "UP flag but not the UV flag",
 		},
 		{
 			name:   "unverified synced record, UV assertion",
 			record: recBE, assertion: flagUP | flagUV | flagBE | flagBS,
-			errHas: "can't be relied upon",
+			backedUp: true,
 		},
 		{
 			name:   "conditional record, UV assertion",
@@ -521,7 +493,7 @@ func TestLoginUserVerification(t *testing.T) {
 		{
 			name:   "conditional record, no UV",
 			record: recConditional, assertion: flagUP | flagBE | flagBS,
-			errHas: "client did not honor",
+			backedUp: true,
 		},
 		{
 			name:   "UV synced record, UV assertion",
@@ -1076,8 +1048,7 @@ func TestLoginLockouts(t *testing.T) {
 }
 
 // TestNewLoginUserVerification checks that login ceremonies request user
-// verification as "required", so that clients prompt for it rather than
-// return an assertion Login would reject.
+// verification as "discouraged".
 func TestNewLoginUserVerification(t *testing.T) {
 	env := newLoginEnv(t)
 	_, unscopedJSON, err := env.rp.NewLogin(LoginOptions{})
@@ -1093,8 +1064,8 @@ func TestNewLoginUserVerification(t *testing.T) {
 		if err := json.Unmarshal(optionsJSON, &o); err != nil {
 			t.Fatal(err)
 		}
-		if o.UserVerification != "required" {
-			t.Errorf("userVerification = %q, want %q", o.UserVerification, "required")
+		if o.UserVerification != "discouraged" {
+			t.Errorf("userVerification = %q, want %q", o.UserVerification, "discouraged")
 		}
 	}
 }

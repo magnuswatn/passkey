@@ -2,7 +2,6 @@ package passkey
 
 import (
 	"bytes"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -63,22 +62,6 @@ const (
 	chromeErrorSignature    = "signature"     // Login fails, without a sentinel
 )
 
-// importedRecord builds the record of a registration response as an
-// importer would, bypassing Register and its policy: the authenticator
-// data and the transports, encoded directly.
-func importedRecord(t testing.TB, responseJSON []byte) string {
-	t.Helper()
-	var resp registrationResponse
-	if err := json.Unmarshal(responseJSON, &resp); err != nil {
-		t.Fatal(err)
-	}
-	ad, err := base64.RawURLEncoding.DecodeString(resp.Response.AuthenticatorData)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return encodeRecord(ad, resp.Response.Transports)
-}
-
 // loadChromeRecordings reads testdata/chrome.json.
 func loadChromeRecordings(t testing.TB) chromeRecordings {
 	t.Helper()
@@ -96,9 +79,7 @@ func loadChromeRecordings(t testing.TB) chromeRecordings {
 // TestChromeRecordings replays the recorded Chrome ceremonies: every
 // registration must produce a record carrying the recorded values, and
 // every login must verify against the user's records, matching its own,
-// unless it was recorded broken. Registrations with the UP flag but not
-// the UV flag are refused by Register, so their records are built as an
-// importer would, and their logins must be refused in turn. Every login
+// unless it was recorded broken. The UV flag is not checked. Every login
 // is also verified with a stale request, and with its own record
 // deleted, so that the sentinels are reached by a real client's response.
 func TestChromeRecordings(t *testing.T) {
@@ -108,10 +89,7 @@ func TestChromeRecordings(t *testing.T) {
 	var records []string
 	for _, rec := range f.Recordings {
 		record, err := rp.Register(rec.Registration.Response)
-		if rec.UserPresent && !rec.UserVerified {
-			checkError(t, err, nil, "UP flag but not the UV flag")
-			record = importedRecord(t, rec.Registration.Response)
-		} else if err != nil {
+		if err != nil {
 			t.Fatalf("%s: Register() = %v, want success", rec.Name, err)
 		} else if got, err := rp.Register(attestationObjectOnly(t, rec.Registration.Response)); err != nil || got != record {
 			// The attestation object alone yields the same record.
@@ -190,26 +168,15 @@ func TestChromeRecordings(t *testing.T) {
 						t.Fatalf("unknown error reason %q", login.Error)
 					}
 
-					// Login requires reliable user verification: the record
-					// is checked before the assertion.
 					result, err := rp.Login(resp, request, records)
-					switch {
-					case rec.UserPresent && !rec.UserVerified:
-						checkError(t, err, nil, "UP flag but not the UV flag")
-					case !login.UserVerified:
-						checkError(t, err, nil, "client did not honor")
-					default:
-						if err != nil {
-							t.Fatalf("Login() = %v, want success", err)
-						}
-						want := &LoginResult{Matched: i, BackedUp: login.BackedUp}
-						if *result != *want {
-							t.Errorf("Login() = %+v, want %+v", result, want)
-						}
+					if err != nil {
+						t.Fatalf("Login() = %v, want success", err)
+					}
+					want := &LoginResult{Matched: i, BackedUp: login.BackedUp}
+					if *result != *want {
+						t.Errorf("Login() = %+v, want %+v", result, want)
 					}
 
-					// The expiry and the record scan come before the
-					// policy, so these sentinels are reached regardless.
 					_, err = rp.Login(resp, stale, records)
 					checkError(t, err, ErrRequestExpired, "")
 

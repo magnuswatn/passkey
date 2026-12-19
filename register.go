@@ -81,6 +81,9 @@ type RegistrationOptions struct {
 	// Conditional must be set if and only if the options will be passed to
 	// navigator.credentials.create() with mediation: "conditional", to
 	// create a passkey automatically (e.g. after a password sign-in).
+	//
+	// It currently does not change the options, as user verification is
+	// always "discouraged".
 	Conditional bool
 }
 
@@ -124,11 +127,8 @@ func (rp *RelyingParty) NewRegistration(user User, opts RegistrationOptions) (op
 	o.ExcludeCredentials = exclude
 	o.AuthenticatorSelection.ResidentKey = "required"
 	o.AuthenticatorSelection.RequireResidentKey = true
-	// See [userVerificationAvailable] and the "User verification" section.
-	o.AuthenticatorSelection.UserVerification = "required"
-	if opts.Conditional {
-		o.AuthenticatorSelection.UserVerification = "preferred"
-	}
+	// See the "User verification" section.
+	o.AuthenticatorSelection.UserVerification = "discouraged"
 	o.Attestation = "none"
 	o.Extensions.CredProps = true
 	o.Timeout = rp.timeout.Milliseconds()
@@ -245,14 +245,6 @@ func (rp *RelyingParty) Register(responseJSON []byte) (passkey string, err error
 	if cp := resp.ClientExtensionResults.CredProps; cp != nil && cp.RK != nil && !*cp.RK {
 		return "", errors.New("passkey: client reports the credential is not discoverable")
 	}
-	// A record with UP but not UV would fail to log in.
-	// See [userVerificationAvailable] and the "User verification" section.
-	if !userVerificationAvailable(r) {
-		return "", errors.New("passkey: response has the UP flag but not the UV flag: " +
-			"the client did not honor the required user verification, or " +
-			`Conditional options were used without mediation: "conditional"`)
-	}
-
 	return encodeRecord(ad, resp.Response.Transports), nil
 }
 

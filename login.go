@@ -40,7 +40,7 @@ func (rp *RelyingParty) NewLogin(opts LoginOptions) (request, optionsJSON []byte
 		Challenge:        base64.RawURLEncoding.EncodeToString(r.challenge[:]),
 		RPID:             rp.rpID,
 		AllowCredentials: allowed,
-		UserVerification: "required",
+		UserVerification: "discouraged",
 		Timeout:          rp.timeout.Milliseconds(),
 	})
 	if err != nil {
@@ -177,14 +177,6 @@ func (rp *RelyingParty) Login(response *Response, request []byte, passkeys []str
 		if verifySignature(r.key, message, response.signature) {
 			if time.Since(req.created) > rp.timeout {
 				return nil, fmt.Errorf("%w: request created at %v", ErrRequestExpired, req.created)
-			}
-			if !userVerificationAvailable(r) {
-				return nil, errors.New("passkey: the matched record has the UP flag but not the UV flag, " +
-					"so user verification can't be relied upon")
-			}
-			if !response.flags.userVerified() {
-				return nil, errors.New("passkey: assertion has no user verification flag: " +
-					"the client did not honor the required user verification")
 			}
 			return &LoginResult{
 				Matched:  i,

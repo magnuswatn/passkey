@@ -394,43 +394,6 @@ func AAGUID(passkey string) ([16]byte, error) {
 	return r.aaguid, nil
 }
 
-func userVerificationAvailable(r *record) bool {
-	// WebAuthn L3, Section 4 (see uvInitialized) insists that the UV
-	// flag can be relied upon only if the credential was previously
-	// observed with UV in a trusted context, either at registration or
-	// during a login with an additional factor.
-	//
-	// The reason is to prevent an attack where an authenticator did not
-	// have UV at registration, and then the attacker steals it and
-	// configures their own PIN.
-	//
-	// The problem with this is that 1. it would require storing a
-	// separate mutable boolean per record, or updating the record upon
-	// (certain) logins, and 2. it defeats the point of UV-less
-	// conditional registration. (If a UV+password login is required to
-	// "upgrade" the record to a passwordless credential, then you might
-	// as well just forgo conditional registration.)
-	//
-	// Ideally, a credProps field would be introduced to communicate
-	// what actually matters for security: whether the authenticator has
-	// UV *set up*, not whether UV was obtained during registration.
-	//
-	// In the meantime, we can trust UV for credentials generated with
-	// conditional registration (which is not supported by external
-	// authenticators), and we can reliably detect them: conditional
-	// creation is the only one that can omit the UP flag (Section 6.3.2,
-	// requireUserPresence).
-	//
-	// userVerificationAvailable is false only for imported records:
-	// [RelyingParty.Register] refuses to produce one, and should only
-	// encounter one if an application uses conditional options in a
-	// non-conditional registration by mistake, because our regular
-	// options require UV at registration.
-	//
-	// See https://go.dev/issue/80663.
-	return r.flags.userVerified() || !r.flags.userPresent()
-}
-
 // credentialDescriptor is the client-side description of a credential, used
 // for both excludeCredentials and allowCredentials.
 type credentialDescriptor struct {
